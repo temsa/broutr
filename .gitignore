@@ -1,0 +1,12 @@
+/target/
+/android/.gradle/
+/android/.idea/
+/android/local.properties
+/android/**/build/
+/android/*.iml
+/android/app/*.iml
+/dist/
+*.jks
+*.keystore
+*.p12
+*.idsig

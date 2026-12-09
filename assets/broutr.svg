@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">broutr</title>
+  <desc id="desc">A cow with a lime-green muzzle and short horns in a browser tab.</desc>
+  <rect x="7" y="7" width="114" height="114" rx="26" fill="#10241C"/>
+  <path d="M23 39h82" fill="none" stroke="#6F907F" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="29" cy="26" r="3.5" fill="#F5F8EA"/>
+  <circle cx="42" cy="26" r="3.5" fill="#C7FA68"/>
+  <path d="M52 65C38 65 34 56 34 47c5 7 10 9 20 9m22 9c14 0 18-9 18-18-5 7-10 9-20 9" fill="#C7FA68"/>
+  <path d="M51 67c-7-7-17-5-23-2 3 9 12 13 23 10m26-8c7-7 17-5 23-2-3 9-12 13-23 10" fill="#F5F8EA"/>
+  <path d="M64 54c-15 0-23 6-22 20l2 15c1 9 9 15 20 15s19-6 20-15l2-15c1-14-7-20-22-20Z" fill="#F5F8EA"/>
+  <path d="M44 69c1-7 5-12 12-14 5 3 5 8 2 12-3 4-9 5-14 2Z" fill="#6F907F"/>
+  <circle cx="53" cy="77" r="3" fill="#10241C"/>
+  <circle cx="75" cy="77" r="3" fill="#10241C"/>
+  <rect x="46" y="85" width="36" height="18" rx="9" fill="#C7FA68"/>
+  <path d="M56 93h2m12 0h2" fill="none" stroke="#10241C" stroke-width="4" stroke-linecap="round"/>
+</svg>
