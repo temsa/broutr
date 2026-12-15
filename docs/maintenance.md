@@ -4,6 +4,8 @@ Standard GitHub-hosted Linux runners on this public repository run the read-only
 
 Keep `hmac` and `sha2` on the same `digest` generation. Dependabot groups their version updates. When either changes, run the fingerprint regression against the fixed HMAC-SHA256 vector: a format change would silently stop matching existing history.
 
+Check the Android Gradle Plugin and Gradle wrapper together. After a toolchain change, verify that `android/app/build/reports/advisory-inventory.json` still lists the plugin under `build`, Robolectric under `test`, and no libraries under `runtime` for the Java-only APK. If you add runtime libraries, update the release inventory and notices too.
+
 To reproduce with Python 3.11+, Rust, and the Android prerequisites:
 
 ```sh
