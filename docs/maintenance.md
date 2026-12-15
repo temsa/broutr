@@ -2,6 +2,8 @@
 
 Standard GitHub-hosted Linux runners on this public repository run the read-only Checks workflow for pull requests, pushes to `main`, and weekly. Dependabot opens weekly Cargo, Gradle and Actions update PRs; no automatic merges. Neither job needs a signing key. Keep release signing separate from the build. Use a current, patched JDK 21 and Android SDK 35; do not reuse the original SDK builder image.
 
+Keep `hmac` and `sha2` on the same `digest` generation. Dependabot groups their version updates. When either changes, run the fingerprint regression against the fixed HMAC-SHA256 vector: a format change would silently stop matching existing history.
+
 To reproduce with Python 3.11+, Rust, and the Android prerequisites:
 
 ```sh
