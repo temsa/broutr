@@ -30,9 +30,13 @@ tasks.register('advisoryInventory') {
                       build: project.buildscript.configurations.classpath,
                       test: configurations.debugUnitTestRuntimeClasspath]
         def inventory = scopes.collectEntries { scope, config ->
-            // Fail on resolution errors rather than scanning a partial graph.
-            config.resolve()
-            def ids = config.incoming.resolutionResult.allComponents.collect { it.id }
+            // AGP 9 exposes several test artifacts for :app. Resolve the graph,
+            // not an arbitrary artifact, and reject any missing transitive edge.
+            def graph = config.incoming.resolutionResult
+            graph.allDependencies.each { dep ->
+                if (dep instanceof UnresolvedDependencyResult) throw dep.failure
+            }
+            def ids = graph.allComponents.collect { it.id }
             def modules = ids.findAll { it instanceof ModuleComponentIdentifier }
             [(scope): modules.collect { [name: it.group + ':' + it.module, version: it.version] }.unique()]
         }
