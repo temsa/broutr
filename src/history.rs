@@ -1,6 +1,6 @@
 //! Learn suggestions from manual decisions, never from browser history or page content.
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use url::Url;
 
-use crate::{host, Target, APP};
+use crate::{host, retry, Target, APP};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -164,7 +164,7 @@ impl<'a> Context<'a> {
     }
 }
 
-fn digest(key: &[u8; 32], parts: &[&str]) -> String {
+pub(super) fn digest(key: &[u8; 32], parts: &[&str]) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("fixed-length HMAC key");
     for s in parts {
         mac.update(&(s.len() as u64).to_le_bytes());
@@ -173,7 +173,7 @@ fn digest(key: &[u8; 32], parts: &[&str]) -> String {
     format!("{:x}", mac.finalize().into_bytes())
 }
 
-fn private_file(path: &Path) -> io::Result<File> {
+pub(super) fn private_file(path: &Path) -> io::Result<File> {
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
         return Err(io::Error::other("not a private regular file"));
@@ -181,7 +181,7 @@ fn private_file(path: &Path) -> io::Result<File> {
     File::open(path)
 }
 
-fn local_key(dir: &Path, create: bool) -> io::Result<[u8; 32]> {
+pub(super) fn local_key(dir: &Path, create: bool) -> io::Result<[u8; 32]> {
     let path = dir.join("history.key");
     let read = || -> io::Result<_> {
         let mut f = private_file(&path)?;
@@ -229,6 +229,8 @@ struct Row {
     private: bool,
     #[serde(flatten)]
     keys: Keys,
+    #[serde(flatten)]
+    event: retry::Event,
 }
 
 pub(crate) struct Hint {
@@ -251,12 +253,29 @@ pub(crate) fn suggest(
     let mut bytes = Vec::new();
     f.take(MAX_BYTES).read_to_end(&mut bytes).ok()?;
     let keys = context.keys(state_home, false);
-    let mut votes: [VecDeque<(String, bool)>; 3] = Default::default();
+    let mut votes: [VecDeque<(&str, bool, u32)>; 3] = Default::default();
+    let mut rows = Vec::new();
     for line in bytes.split(|&b| b == b'\n').skip(usize::from(start != 0)) {
         let Ok(row) = serde_json::from_slice::<Row>(line) else {
             continue;
         };
         if row.version != 1 {
+            continue;
+        }
+        rows.push(row);
+    }
+    // Resolve links before taking the last eight effective votes. A correction
+    // still supersedes its predecessor even if it is later corrected itself.
+    let discounts: HashMap<_, _> = rows.iter().filter_map(|row| row.event.discount()).collect();
+    for row in &rows {
+        let weight = row
+            .event
+            .event_id
+            .as_deref()
+            .and_then(|id| discounts.get(id))
+            .copied()
+            .unwrap_or(retry::FULL);
+        if weight == 0 {
             continue;
         }
         let same_origin = row.scheme == context.url.scheme()
@@ -283,19 +302,22 @@ pub(crate) fn suggest(
                 if bucket.len() == WINDOW {
                     bucket.pop_front();
                 }
-                bucket.push_back((row.target.clone(), row.private));
+                bucket.push_back((&row.target, row.private, weight));
             }
         }
     }
     for (level, bucket) in votes.iter().enumerate() {
         let Some(last) = bucket.back() else { continue };
-        let hits = bucket.iter().filter(|v| *v == last).count();
-        if hits < 2 || hits * 5 < bucket.len() * 4 {
+        let agrees = |v: &(&str, bool, u32)| v.0 == last.0 && v.1 == last.1;
+        let hits = bucket.iter().filter(|v| agrees(v)).count();
+        let support: u32 = bucket.iter().filter(|v| agrees(v)).map(|v| v.2).sum();
+        let total: u32 = bucket.iter().map(|v| v.2).sum();
+        if hits < 2 || support * 5 < total * 4 {
             continue;
         }
         // A more specific correction outweighs a generic default, even if
         // there aren't enough examples to offer a replacement yet.
-        if votes[..level].iter().flatten().any(|v| v != last) {
+        if votes[..level].iter().flatten().any(|v| !agrees(v)) {
             return None;
         }
         let index = targets
@@ -313,11 +335,16 @@ pub(crate) fn suggest(
         let owner_note = context
             .owner
             .map_or(String::new(), |owner| format!(" (owner: {owner})"));
+        let adjusted = if total < bucket.len() as u32 * retry::FULL {
+            " (retry weighted)"
+        } else {
+            ""
+        };
         return Some(Hint {
             index,
             private: last.1,
             reason: format!(
-                "History: {hits}/{} recent choices for {scope}{owner_note}.",
+                "History: {hits}/{} recent choices for {scope}{owner_note}{adjusted}.",
                 bucket.len()
             ),
         });
@@ -362,6 +389,9 @@ mod tests {
             }
         }
         fn record(&self, input: &str, target: &str, private: bool) {
+            self.record_at(input, target, private, None);
+        }
+        fn record_at(&self, input: &str, target: &str, private: bool, now: Option<u64>) {
             let url = Url::parse(input).unwrap();
             let context = Context::new(&url, &self.scopes).unwrap();
             crate::record(
@@ -379,6 +409,7 @@ mod tests {
                     suggested_private: None,
                     suggestion_source: None,
                 },
+                now.map(|time| (input, time)),
             )
             .unwrap();
         }
@@ -396,6 +427,82 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.state);
         }
+    }
+
+    #[test]
+    fn retry_replaces_only_the_previous_exact_link_vote() {
+        let h = History::new();
+        let link = "https://someone:password@example.org/team/secret?token=hidden#frag";
+        h.record_at(link, "home", false, Some(100));
+        h.record_at("https://other.example/", "home", false, Some(110));
+        h.record_at(link, "work", true, Some(160));
+        assert_eq!(h.hint(link), None); // One correction is not two votes.
+        h.record_at(link, "work", true, Some(161));
+        assert_eq!(h.hint(link), Some((0, true)));
+        let dir = h.state.join(APP);
+        let log = fs::read_to_string(dir.join("choices.jsonl")).unwrap();
+        let cache = fs::read_to_string(dir.join("recent.json")).unwrap();
+        let rows: Vec<serde_json::Value> = log
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[2]["correction_of"], rows[0]["event_id"]);
+        assert_eq!(rows[2]["retry_seconds"], 60);
+        assert!(rows[3].get("correction_of").is_none());
+        assert!(!log.contains("fingerprint"));
+        for part in ["someone", "password", "secret", "token", "hidden", "frag"] {
+            assert!(!log.contains(part) && !cache.contains(part));
+        }
+        assert_eq!(
+            fs::metadata(dir.join("recent.json"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+    }
+
+    #[test]
+    fn private_only_switches_decay_and_expire_even_on_root_links() {
+        for delay in [0, 60, 120, 180, 181, 299, 300, 301, -1_i64] {
+            let h = History::new();
+            let link = "https://example.org/";
+            h.record_at(link, "work", false, Some(100));
+            h.record_at(link, "work", true, Some((100 + delay) as u64));
+            h.record_at(link, "work", true, Some((101 + delay) as u64));
+            assert_eq!(
+                h.hint(link).is_some(),
+                (0..=180).contains(&delay),
+                "delay={delay}"
+            );
+            let text = fs::read_to_string(h.state.join(APP).join("choices.jsonl")).unwrap();
+            assert_eq!(text.contains("correction_of"), (0..300).contains(&delay));
+        }
+    }
+
+    #[test]
+    fn distinct_urls_never_supersede_each_other() {
+        for suffix in ["?q=1", "#section", "/different"] {
+            let h = History::new();
+            let link = "https://example.org/team/project";
+            h.record_at(&format!("{link}{suffix}"), "home", false, Some(1));
+            h.record_at(link, "work", true, Some(2));
+            h.record_at(link, "work", true, Some(3));
+            assert_eq!(h.hint(link), None);
+        }
+    }
+
+    #[test]
+    fn retry_chain_and_legacy_votes_coexist() {
+        let h = History::new();
+        let link = "https://example.org/";
+        h.record(link, "work", false);
+        h.record_at(link, "home", false, Some(100));
+        h.record_at(link, "work", true, Some(105));
+        h.record_at(link, "work", false, Some(115));
+        assert_eq!(h.hint(link), Some((0, false)));
     }
 
     #[test]
