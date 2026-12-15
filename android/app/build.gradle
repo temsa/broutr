@@ -1,4 +1,4 @@
-plugins { id 'com.android.application' version '8.9.2' }
+plugins { id 'com.android.application' version '8.13.2' }
 
 android {
     namespace 'app.broutr.android'
@@ -7,8 +7,8 @@ android {
         applicationId 'app.broutr.android'
         minSdk 24
         targetSdk 35
-        versionCode 3
-        versionName '0.2.0'
+        versionCode 4
+        versionName '0.2.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -20,4 +20,23 @@ android {
 dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+
+// Include transitives; keep the APK separate from build and test dependencies.
+tasks.register('advisoryInventory') {
+    def output = layout.buildDirectory.file('reports/advisory-inventory.json')
+    doLast {
+        def scopes = [runtime: configurations.releaseRuntimeClasspath,
+                      build: project.buildscript.configurations.classpath,
+                      test: configurations.debugUnitTestRuntimeClasspath]
+        def inventory = scopes.collectEntries { scope, config ->
+            // Fail on resolution errors rather than scanning a partial graph.
+            config.resolve()
+            def ids = config.incoming.resolutionResult.allComponents.collect { it.id }
+            def modules = ids.findAll { it instanceof ModuleComponentIdentifier }
+            [(scope): modules.collect { [name: it.group + ':' + it.module, version: it.version] }.unique()]
+        }
+        output.get().asFile.parentFile.mkdirs()
+        output.get().asFile.text = groovy.json.JsonOutput.toJson(inventory)
+    }
 }

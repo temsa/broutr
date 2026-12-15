@@ -41,3 +41,5 @@ Need an explicit rule instead of a suggestion? The [Linux guide](docs/linux.md#p
 *Browser* + *router* makes **broutr**. Say it in French and it sounds like *brouteur*: a grazer. That’s who’s looking out of the tab. The [brand guide](docs/brand-guide.md) has the cow mark, wordmark, and palette.
 
 Original code, docs, and artwork: [MIT](LICENSE). Dependencies and browser logos retain their [respective licenses and trademarks](third-party/README.md).
+
+[Dependency checks and maintenance](docs/maintenance.md)
