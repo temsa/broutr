@@ -78,6 +78,59 @@ public class LearningTest {
         assertNull(learning.hint(link("http://work.example/other"), browsers));
     }
     @Test
+    public void quickSwitchReplacesOneVoteAndPreservesBothRows() throws Exception {
+        learning.recording(true);
+        learning.recordAt(docs, "app.b", false, 100);
+        learning.recordAt(link("https://other.example/"), "app.a", false, 110);
+        learning.recordAt(docs, "app.a", true, 160);
+        assertNull(learning.hint(docs, browsers)); // One confirmation, not two.
+        learning.recordAt(docs, "app.a", true, 161);
+        assertTrue(learning.hint(docs, browsers).priv);
+        SharedPreferences store = ctx.getSharedPreferences("choices", 0);
+        org.json.JSONArray rows = new org.json.JSONArray(store.getString("rows", "[]"));
+        assertEquals(4, rows.length());
+        assertEquals(rows.getJSONArray(0).getString(4), rows.getJSONArray(2).getString(5));
+        assertEquals(60, rows.getJSONArray(2).getInt(6));
+        assertEquals(5, rows.getJSONArray(3).length());
+        assertFalse(store.getAll().toString().contains("workspace"));
+    }
+    @Test
+    public void delayControlsEarlierWeightAndPrivateOnlyChangesCount() {
+        learning.recording(true);
+        for (int delay : new int[] {0, 60, 120, 180, 181, 299, 300, 301, -1}) {
+            learning.clear();
+            learning.recordAt(docs, "app.a", false, 100);
+            learning.recordAt(docs, "app.a", true, 100 + delay);
+            learning.recordAt(docs, "app.a", true, 101 + delay);
+            assertEquals("delay=" + delay, delay >= 0 && delay <= 180, learning.hint(docs, browsers) != null);
+        }
+    }
+    @Test
+    public void queryAndFragmentDifferencesDoNotCorrectOtherLinks() {
+        learning.recording(true);
+        for (String suffix : new String[] {"?q=1", "#section", "/different"}) {
+            learning.clear();
+            learning.recordAt(link("https://work.example/workspace/secret" + suffix), "app.b", false, 1);
+            learning.recordAt(link("https://work.example/workspace/secret"), "app.a", true, 2);
+            learning.recordAt(link("https://work.example/workspace/secret"), "app.a", true, 3);
+            assertNull(learning.hint(docs, browsers));
+        }
+    }
+    @Test
+    public void legacyRowsSurviveMultipleCorrectionsAndClearingErasesIndex() {
+        learning.recording(true);
+        learning.suggesting(false); // Same four-field format as 0.2.x.
+        learning.recordAt(docs, "app.a", false, 1);
+        learning.suggesting(true);
+        learning.recordAt(docs, "app.b", false, 2);
+        learning.recordAt(docs, "app.a", true, 3);
+        learning.recordAt(docs, "app.a", false, 4);
+        assertFalse(learning.hint(docs, browsers).priv);
+        assertTrue(ctx.getSharedPreferences("choices", 0).contains("recent"));
+        learning.clear();
+        assertTrue(ctx.getSharedPreferences("choices", 0).getAll().isEmpty());
+    }
+    @Test
     public void privateIntentRequiresAdvertisedCapabilityAndPinsProvider() {
         String pkg = "app.privatebrowser";
         assertNull(PrivateTabs.create(ctx, pkg, docs));

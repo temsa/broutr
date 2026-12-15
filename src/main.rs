@@ -2,6 +2,7 @@ mod dialog;
 mod discovery;
 mod history;
 mod icons;
+mod retry;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -277,7 +278,11 @@ struct Choice<'a> {
     suggested: Option<&'a str>,
 }
 
-fn record(state_home: &Path, choice: Choice<'_>) -> io::Result<()> {
+fn record(
+    state_home: &Path,
+    choice: Choice<'_>,
+    retry_link: Option<(&str, u64)>,
+) -> io::Result<()> {
     let dir = state_home.join(APP);
     fs::DirBuilder::new()
         .recursive(true)
@@ -294,9 +299,28 @@ fn record(state_home: &Path, choice: Choice<'_>) -> io::Result<()> {
             "choices.jsonl must be a private regular file",
         ));
     }
-    let mut line = serde_json::to_vec(&choice)?;
+    log.lock()?;
+    let pending = retry_link.and_then(|(url, now)| {
+        retry::Pending::prepare(&dir, url, choice.target, choice.private, now).ok()
+    });
+    #[derive(Serialize)]
+    struct Recorded<'a> {
+        #[serde(flatten)]
+        choice: Choice<'a>,
+        #[serde(flatten)]
+        event: Option<&'a retry::Event>,
+    }
+    let mut line = serde_json::to_vec(&Recorded {
+        choice,
+        event: pending.as_ref().map(|(_, e)| e),
+    })?;
     line.push(b'\n');
-    log.write_all(&line)
+    log.write_all(&line)?;
+    if let Some((cache, _)) = pending {
+        // A missing cache loses a possible correction, never the successful pick.
+        let _ = cache.save();
+    }
+    Ok(())
 }
 
 fn complete_choice(
@@ -311,7 +335,13 @@ fn complete_choice(
         if let Some(context) = context {
             choice.keys = context.keys(state_home, true);
         }
-        record(state_home, choice).map_err(|e| {
+        let retry_link = context.and_then(|_| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .map(|t| (original_url, t.as_secs()))
+        });
+        record(state_home, choice, retry_link).map_err(|e| {
             format!("The browser was started, but the choice was not recorded: {e}")
         })?;
     }
