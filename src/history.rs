@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use url::Url;
@@ -170,7 +170,12 @@ pub(super) fn digest(key: &[u8; 32], parts: &[&str]) -> String {
         mac.update(&(s.len() as u64).to_le_bytes());
         mac.update(s.as_bytes());
     }
-    format!("{:x}", mac.finalize().into_bytes())
+    use std::fmt::Write;
+    let mut hex = String::with_capacity(64);
+    for byte in mac.finalize().into_bytes() {
+        write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    hex
 }
 
 pub(super) fn private_file(path: &Path) -> io::Result<File> {
@@ -427,6 +432,16 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.state);
         }
+    }
+
+    #[test]
+    fn path_fingerprint_matches_existing_history_format() {
+        // Independent HMAC-SHA256 vector: little-endian u64 length before each field.
+        let key = std::array::from_fn(|i| i as u8);
+        assert_eq!(
+            digest(&key, &["path", "https", "example.org", "0", "team"]),
+            "8ef84f0127f59d3d843be10b380dc88c6547dfe76c1210762c841ef2e8e8fe61"
+        );
     }
 
     #[test]
