@@ -496,6 +496,17 @@ mod choice_tests {
     use super::*;
 
     #[test]
+    fn invalid_punycode_cannot_match_an_ascii_routing_host() {
+        for input in ["https://xn--example-.org/", "https://example.org.xn--/"] {
+            assert!(parse_link(input).is_err());
+        }
+        assert_eq!(
+            host(&parse_link("https://bücher.example/").unwrap()),
+            "xn--bcher-kva.example"
+        );
+    }
+
+    #[test]
     fn normal_and_private_requests_keep_the_mode_in_the_dataset() {
         let local = env::temp_dir().join(format!("broutr-choice-log-{}", process::id()));
         let target = Target {

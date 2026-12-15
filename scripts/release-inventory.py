@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import subprocess
 import tomllib
 
@@ -47,7 +48,9 @@ components.append(component('application', 'broutr Android', version, 'android-a
 rust = subprocess.check_output(['rustc', '--version'], text=True).split()[1]
 components.append(component('library', 'Rust standard library', rust, 'rust-std',
                             '(Apache-2.0 OR MIT) AND Unicode-3.0 AND (Apache-2.0 WITH LLVM-exception)'))
-components.append(component('application', 'Gradle Wrapper (source distribution only)', '8.11.1', 'wrapper', 'Apache-2.0'))
+wrapper = (root / 'android/gradle/wrapper/gradle-wrapper.properties').read_text()
+gradle_version = re.search(r'gradle-([\d.]+)-(?:bin|all)\.zip', wrapper)[1]
+components.append(component('application', 'Gradle Wrapper (source distribution only)', gradle_version, 'wrapper', 'Apache-2.0'))
 for node in meta['resolve']['nodes']:
     deps = [refs[d] for d in node['dependencies']]
     graph.append({'ref': refs[node['id']], 'dependsOn': sorted(deps + (['rust-std'] if refs[node['id']] == linux else []))})
