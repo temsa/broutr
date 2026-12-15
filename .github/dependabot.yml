@@ -9,6 +9,9 @@ updates:
   - package-ecosystem: gradle
     directory: /android
     schedule: {interval: weekly}
+    groups:
+      android-toolchain:
+        patterns: [com.android.application, gradle-wrapper]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}

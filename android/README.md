@@ -8,7 +8,7 @@ Download the release-signed APK from https://github.com/temsa/broutr/releases. I
 
 ## Build and install
 
-Requires Android 7.0 (API 24) or later on the device. Build with JDK 17+ and Android SDK Platform 35 and Build Tools 35.0.0, or import this directory into Android Studio. Set `ANDROID_HOME` or configure `local.properties` with `sdk.dir`. From this directory:
+Requires Android 7.0 (API 24) or later on the device. Build with JDK 17+ and Android SDK Platform 35 and Build Tools 36.0.0, or import this directory into Android Studio. Set `ANDROID_HOME` or configure `local.properties` with `sdk.dir`. From this directory:
 
 ```sh
 ./gradlew testDebugUnitTest assembleDebug
