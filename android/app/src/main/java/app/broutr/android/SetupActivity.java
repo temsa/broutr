@@ -35,7 +35,8 @@ public final class SetupActivity extends Screen {
         Switch record = toggle("Record confirmed choices", learning.records());
         form.addView(record);
         form.addView(text("Off by default. Includes private choices. Only this device stores the browser, "
-                          + "requested mode and keyed site/path fingerprints — never the full URL.",
+                + "requested mode and keyed fingerprints — never the full URL. Reopening the same link "
+                  + "elsewhere within five minutes can correct an earlier choice.",
             15));
         suggestions = toggle("Suggest browser and private mode", learning.suggests());
         form.addView(suggestions);
@@ -66,8 +67,8 @@ public final class SetupActivity extends Screen {
         suggestions.setOnCheckedChangeListener((b, on) -> learning.suggesting(on));
         form.addView(section("Private browsing"));
         form.addView(text("Use the private toggle before choosing a browser. Only browsers that advertise "
-                          + "isolated, ephemeral tabs can open a private request. This is not a switch for "
-                          + "the browser’s internal incognito profile.",
+                + "isolated, ephemeral tabs can open a private request. This is not a switch for "
+                + "the browser’s internal incognito profile.",
             15));
         form.addView(section("Default browser"));
         status = text("", 17);
