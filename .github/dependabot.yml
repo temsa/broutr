@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule: {interval: weekly}
     groups:
+      # Both must implement the same digest traits, including across major bumps.
+      history-digest:
+        patterns: [hmac, sha2]
       compatible:
         update-types: [minor, patch]
   - package-ecosystem: gradle
