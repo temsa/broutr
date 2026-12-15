@@ -21,6 +21,7 @@ A coworker sends you a GitHub issue. You tap it, and GitHub asks you to sign in.
 
 - **Know where it’s going.** The picker shows the site and each browser’s own icon. Tap a row, press its number, or use the arrow keys and Enter. `P` toggles private mode; `Esc` cancels.
 - **Remember work without mixing in home.** Opt in to learning, then pick your work browser twice for `github.com/acme`. The next Acme link can suggest that browser and mode; your personal GitHub namespace doesn’t inherit the choice. History suggests, never opens on its own.
+- **Picked the wrong browser?** Open the same link again and choose another profile, browser, or private setting. With learning on, a switch within a minute replaces the earlier vote. Later switches count less as corrections, and after five minutes both choices count normally.
 - **Ask for private before you open.** Tick the box first. Browsers that can’t honor it are disabled, not silently opened in normal mode. Linux uses private windows; Android uses an isolated Custom Tab when the browser advertises support.
 
 ## Try it without changing your defaults
