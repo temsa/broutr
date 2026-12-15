@@ -4,7 +4,7 @@
 
 ## Try it on Linux
 
-Requires Rust/Cargo to build and the GTK4 runtime for the chooser (on Manjaro: `gtk4`).
+Requires Rust 1.89+ and Cargo to build and the GTK4 runtime for the chooser (on Manjaro: `gtk4`).
 
 ```sh
 cargo run --locked -- --list
@@ -157,6 +157,15 @@ history or recording path/owner fingerprints.
   at least 80% agreement, and agreement with the latest choice. Otherwise it
   leaves the picker at its ordinary default. It never substitutes a normal
   launch for a learned private choice if the profile cannot launch privately.
+
+### Reopening a link after a mistake
+
+With recording and history suggestions enabled, broutr checks the last confirmed handoff of the **exact same link**, including its query and fragment. Opening a different URL on the same host is not a correction. Neither cancellation, preview, nor an automatic rule creates training evidence.
+
+- Change profile, browser, or private mode within 60 seconds: the earlier vote is ignored. The new one counts once, not twice. Switching repeatedly follows the chain. Choosing the same destination again is an ordinary confirmation.
+- From 60 to 300 seconds the earlier vote's weight increases linearly from zero to one. At three minutes it counts half. At five minutes and beyond, both picks count fully. The two-confirmation minimum and 80% weighted agreement still apply.
+- Both rows remain in `choices.jsonl`. New learning rows include a random `event_id`. A likely correction links back via `correction_of` and `retry_seconds`. For offline training, apply `clamp((retry_seconds - 60) / 240, 0, 1)` to that **earlier** event. Older rows without these fields retain full weight.
+- A separate private `recent.json` beside the log holds up to 64 keyed exact-link fingerprints, target IDs, modes, random event IDs and timestamps. Expired entries cannot match and are pruned on the next learning write, not by a background timer. No raw URL is stored. To erase local learning data, remove `choices.jsonl`, `history.key`, and `recent.json` together.
 
 ## Collect examples for a decision model
 
